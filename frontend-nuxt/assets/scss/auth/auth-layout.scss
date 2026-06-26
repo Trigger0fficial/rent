@@ -1,0 +1,128 @@
+@use '../globalStyles/settings.scss' as s;
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 48px 24px 80px;
+  font-family: 'Manrope', sans-serif;
+
+  @media (max-width: 992px) {
+    flex-direction: column;
+    align-items: center;
+    padding-top: 24px;
+  }
+}
+
+.auth-form-panel {
+  width: 100%;
+  max-width: 480px;
+  margin-top: 120px;
+
+  @media (max-width: 992px) {
+    margin-top: 0;
+    max-width: 560px;
+  }
+
+  @media (max-width: 445px) {
+    margin-top: 16px;
+  }
+}
+
+.auth-form-card {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  box-shadow: 0 0 24px 0 #34343514;
+  border-radius: 16px;
+  padding: 32px 24px;
+
+  @media (max-width: 445px) {
+    padding: 24px 16px;
+    border-radius: 12px;
+  }
+}
+
+.auth-form-card__title {
+  font-family: 'Manrope', sans-serif;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 28px;
+  color: s.$app-bg-black-color;
+  margin: 0 0 8px;
+}
+
+.auth-form-card__subtitle {
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  color: s.$app-bg-grey-secondary-color;
+  margin: 0 0 24px;
+}
+
+.auth-form-card__step-indicator {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 24px;
+
+  span {
+    flex: 1;
+    height: 4px;
+    border-radius: 4px;
+    background: s.$app-bg-select-filter;
+    transition: background 0.3s;
+
+    &.is-active,
+    &.is-done {
+      background: s.$app-bg-dark-green-color;
+    }
+  }
+}
+
+.auth-side-panel {
+  width: 100%;
+  max-width: 520px;
+  margin-top: 120px;
+
+  @media (max-width: 992px) {
+    display: none;
+  }
+}
+
+.auth-link-row {
+  margin-top: 12px;
+  text-align: center;
+  font-family: 'Inter', sans-serif;
+  font-size: 14px;
+  color: s.$app-bg-black-color;
+}
+
+.auth-reset-link {
+  margin-top: 8px;
+  font-family: 'Manrope', sans-serif;
+  font-weight: 600;
+  font-size: 16px;
+  color: s.$app-bg-dark-green-color;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  transition: color 0.3s;
+
+  &:hover {
+    color: s.$app-bg-light-green-color;
+  }
+}
+
+.notifications-container {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 360px;
+}

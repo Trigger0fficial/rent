@@ -1,0 +1,55 @@
+@use '../settings.scss' as s;
+
+.primary-btn {
+  background: s.$app-bg-dark-green-color;
+  color: s.$app-bg-white-color;
+  cursor: pointer;
+  white-space: nowrap;
+  border: none;
+  border-radius: 12px;
+  padding: 12px 24px;
+  font-family: 'Manrope', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0.04px;
+  transition: all 0.3s;
+  width: 100%;
+
+  @media (max-width: 768px) {
+    padding: 10px 24px;
+    border-radius: 8px;
+  }
+
+  &:hover:not(:disabled) {
+    background: #028253;
+  }
+
+  &:active:not(:disabled) {
+    background: #214d3d;
+  }
+
+  &:disabled,
+  &.is-loading {
+    background: #25594652;
+    cursor: not-allowed;
+  }
+}
+
+.white-btn-link {
+  background: none;
+  border: none;
+  color: s.$app-bg-dark-green-color;
+  font-family: 'Manrope', sans-serif;
+  font-weight: 600;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0;
+  transition: color 0.3s;
+
+  &:hover {
+    color: s.$app-bg-light-green-color;
+  }
+}

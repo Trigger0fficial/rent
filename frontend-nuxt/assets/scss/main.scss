@@ -1,0 +1,91 @@
+@use 'tokens' as t;
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #c6c7c8 #fafafa;
+}
+
+body {
+  margin: 0;
+  background: t.$color-bg;
+  color: t.$color-text;
+  font-family: t.$font-body;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #fafafa;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c6c7c8;
+  border-radius: 8px;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+input,
+textarea {
+  font: inherit;
+}
+
+.font-heading {
+  font-family: t.$font-heading;
+}
+
+.font-body {
+  font-family: t.$font-body;
+}
+
+/* Page transitions between auth routes */
+.auth-page-enter-active,
+.auth-page-leave-active {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.auth-page-enter-from {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+.auth-page-leave-to {
+  opacity: 0;
+  transform: translateY(-12px);
+}
+
+/* Page transitions for owner cabinet */
+.owner-page-enter-active,
+.owner-page-leave-active {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.owner-page-enter-from {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.owner-page-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}

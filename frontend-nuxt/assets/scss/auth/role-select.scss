@@ -1,0 +1,80 @@
+@use '../globalStyles/settings.scss' as s;
+
+.role-select {
+  &__title {
+    font-weight: 600;
+    font-size: 24px;
+    line-height: 28px;
+    margin-bottom: 24px;
+    color: s.$app-bg-black-color;
+  }
+
+  &__cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 24px;
+  }
+}
+
+.role-card {
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid s.$app-bg-select-filter;
+  background: #fff;
+  cursor: pointer;
+  transition: all 0.3s;
+
+  &:hover {
+    border-color: s.$app-bg-light-green-color;
+    background: s.$app-bg-light-grey-color;
+  }
+
+  &.is-active {
+    border-color: s.$app-bg-dark-green-color;
+    background: s.$app-bg-white-green-color;
+  }
+
+  &__icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: s.$app-bg-white-green-color;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: s.$app-bg-dark-green-color;
+    font-weight: 700;
+    font-size: 20px;
+  }
+
+  &__content {
+    flex: 1;
+  }
+
+  &__title {
+    font-weight: 600;
+    font-size: 16px;
+    line-height: 20px;
+    margin-bottom: 4px;
+    color: s.$app-bg-black-color;
+  }
+
+  &__description {
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    line-height: 18px;
+    color: s.$app-bg-grey-secondary-color;
+  }
+}
+
+.choice-card {
+  @extend .role-card;
+}
