@@ -136,7 +136,8 @@
     <AuthSuccessModal
       v-model="successOpen"
       title="Регистрация успешна"
-      text="Аккаунт создан. Скоро откроется личный кабинет — пока это заглушка."
+      text="Аккаунт создан. Теперь можно войти в систему."
+      @close="goToLogin"
     />
   </AuthShell>
 </template>
@@ -353,6 +354,10 @@ async function submit() {
   } finally {
     loading.value = false
   }
+}
+
+function goToLogin() {
+  void router.push('/auth/login')
 }
 
 onMounted(() => {

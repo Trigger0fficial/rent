@@ -318,7 +318,7 @@
             <h3>Локация объекта</h3>
             <button type="button" aria-label="Закрыть карту" @click="closeMapPreview">×</button>
           </header>
-          <iframe :src="mapPreviewSrc" loading="lazy" />
+          <div ref="mapPreviewRef" class="owner-listing-detail__map-canvas" />
         </div>
       </div>
     </Transition>
@@ -326,9 +326,12 @@
 </template>
 
 <script setup lang="ts">
+import 'leaflet/dist/leaflet.css'
+
 import { getOwnerListingCalendar } from '~/services/dealsService'
 import { getOwnerListingBySlug, searchOwnerGeo } from '~/services/listingsService'
 import type { ListingDetail, OwnerListingCalendar } from '~/types/listings'
+import { createMapTileLayer, MOSCOW_MAP_CENTER, MOSCOW_MAP_ZOOM } from '~/utils/mapCoordinates'
 
 definePageMeta({
   layout: 'owner',
@@ -351,7 +354,13 @@ const mapPreview = reactive({
   lat: '',
   lon: '',
 })
+const mapPreviewRef = ref<HTMLElement | null>(null)
 const mapPreviewGeoCache: Record<string, { lat: string; lon: string } | null> = {}
+let mapPreviewLeaflet: typeof import('leaflet') | null = null
+let mapPreviewMap: import('leaflet').Map | null = null
+let mapPreviewMarker: import('leaflet').Marker | null = null
+
+const DEFAULT_MAP_POINT = MOSCOW_MAP_CENTER
 const activeDetailTab = ref<'info' | 'stats' | 'calendar'>('info')
 const plannerCursor = ref(new Date())
 const plannerCalendarData = ref<OwnerListingCalendar | null>(null)
@@ -532,17 +541,6 @@ const parameterItems = computed(() => {
     { label: 'Площадь (м²)', value: displayValue(detail.apartment?.areaSqm) },
   ]
 })
-const mapPreviewSrc = computed(() => {
-  const query = mapPreview.address.trim()
-  if (!query) return 'about:blank'
-  const lat = Number(mapPreview.lat)
-  const lon = Number(mapPreview.lon)
-  if (Number.isFinite(lat) && Number.isFinite(lon)) {
-    return `https://www.openstreetmap.org/export/embed.html?layer=mapnik&marker=${encodeURIComponent(`${lat},${lon}`)}`
-  }
-  return `https://www.openstreetmap.org/export/embed.html?layer=mapnik&q=${encodeURIComponent(query)}`
-})
-
 function normalizeAddressKey(address: string) {
   return address.trim().toLowerCase().replace(/\s+/g, ' ')
 }
@@ -633,6 +631,51 @@ function goToDealDetail(dealId: number) {
   void navigateTo(`/owner/booking-detail/${dealId}`)
 }
 
+async function ensureMapPreview() {
+  if (!process.client || !mapPreviewRef.value) return
+  if (!mapPreviewLeaflet) mapPreviewLeaflet = await import('leaflet')
+  if (!mapPreviewLeaflet) return
+
+  const lat = Number(mapPreview.lat)
+  const lon = Number(mapPreview.lon)
+  const hasPoint = Number.isFinite(lat) && Number.isFinite(lon)
+  const point: [number, number] = hasPoint ? [lat, lon] : [DEFAULT_MAP_POINT.lat, DEFAULT_MAP_POINT.lon]
+
+  if (!mapPreviewMap) {
+    mapPreviewMap = mapPreviewLeaflet.map(mapPreviewRef.value, {
+      zoomControl: true,
+      attributionControl: false,
+      preferCanvas: true,
+    }).setView(point, hasPoint ? 15 : MOSCOW_MAP_ZOOM)
+    createMapTileLayer(mapPreviewLeaflet).addTo(mapPreviewMap)
+  } else {
+    mapPreviewMap.setView(point, hasPoint ? 15 : MOSCOW_MAP_ZOOM)
+  }
+
+  if (hasPoint) {
+    if (!mapPreviewMarker) {
+      mapPreviewMarker = mapPreviewLeaflet.marker(point).addTo(mapPreviewMap)
+    } else {
+      mapPreviewMarker.setLatLng(point)
+    }
+  } else if (mapPreviewMarker) {
+    mapPreviewMap.removeLayer(mapPreviewMarker)
+    mapPreviewMarker = null
+  }
+
+  setTimeout(() => {
+    mapPreviewMap?.invalidateSize()
+  }, 50)
+}
+
+function destroyMapPreview() {
+  if (mapPreviewMap) {
+    mapPreviewMap.remove()
+    mapPreviewMap = null
+  }
+  mapPreviewMarker = null
+}
+
 async function openMapPreview() {
   if (listingAddress.value === '—') return
   const address = listingAddress.value.trim()
@@ -663,12 +706,15 @@ async function openMapPreview() {
   }
 
   mapPreview.open = true
+  await nextTick()
+  await ensureMapPreview()
 }
 
 function closeMapPreview() {
   mapPreview.open = false
   mapPreview.lat = ''
   mapPreview.lon = ''
+  destroyMapPreview()
 }
 
 async function loadListing() {
@@ -747,6 +793,10 @@ watch(
 )
 
 onMounted(loadListing)
+
+onBeforeUnmount(() => {
+  destroyMapPreview()
+})
 </script>
 
 <style scoped lang="scss">
@@ -1766,7 +1816,7 @@ onMounted(loadListing)
       }
     }
 
-    iframe {
+    .owner-listing-detail__map-canvas {
       width: 100%;
       height: 100%;
       border: 0;

@@ -460,11 +460,13 @@
           </div>
 
           <p class="listing-create__field-note">
-            Начните вводить адрес (от 3 символов) или поставьте точку на карте вручную.
+            Введите адрес, вставьте координаты (например 55.751244, 37.618423) или поставьте точку на карте вручную.
           </p>
 
           <div class="listing-create__map-search">
-            <UiInput v-model="mapModal.query" placeholder="Например, Москва, Ленинградский проспект, 37" />
+            <form class="listing-create__map-search-form" @submit.prevent="submitMapSearch">
+              <UiInput v-model="mapModal.query" placeholder="Адрес или координаты: 55.751244, 37.618423" />
+            </form>
             <div v-if="mapModal.suggestions.length" class="listing-create__map-suggestions">
               <button
                 v-for="item in mapModal.suggestions"
@@ -486,6 +488,10 @@
             <p>
               <strong>Адрес:</strong>
               <span>{{ mapModal.selectedAddress || 'Не выбран' }}</span>
+            </p>
+            <p v-if="mapModal.selectedLat && mapModal.selectedLon">
+              <strong>Координаты:</strong>
+              <span>{{ mapModal.selectedLat }}, {{ mapModal.selectedLon }}</span>
             </p>
           </div>
 
@@ -569,12 +575,20 @@ import type {
   BranchPayload,
   CategoryPayload,
   DurationUnit,
+  GeoSuggestion,
   ListingCreatePayload,
   ListingDetail,
   ListingKind,
   ListingStatus,
   SelectOption,
 } from '~/types/listings'
+import {
+  formatMapCoordinates,
+  createMapTileLayer,
+  MOSCOW_MAP_CENTER,
+  MOSCOW_MAP_ZOOM,
+  parseMapCoordinates,
+} from '~/utils/mapCoordinates'
 
 type ViewMode = 'choose' | 'form'
 
@@ -727,11 +741,7 @@ const timezoneOptions: SelectOption[] = [
   { value: 'Asia/Magadan', label: 'Магадан (МСК +8)' },
   { value: 'Asia/Kamchatka', label: 'Камчатка (МСК +9)' },
 ]
-const DEFAULT_MAP_POINT = {
-  lat: 55.751244,
-  lon: 37.618423,
-  address: 'Москва, Россия',
-}
+const DEFAULT_MAP_POINT = MOSCOW_MAP_CENTER
 
 function createDefaultWorkSchedule() {
   return weekDays.reduce((acc, day) => {
@@ -930,6 +940,19 @@ watch(() => mapModal.query, (value) => {
   if (!mapModal.open || mapModal.suppressSearch) return
   if (mapSearchTimer) clearTimeout(mapSearchTimer)
   const query = value.trim()
+  if (!query) {
+    mapModal.suggestions = []
+    return
+  }
+
+  const coordinates = parseMapCoordinates(query)
+  if (coordinates) {
+    mapSearchTimer = setTimeout(() => {
+      void fetchGeoSuggestions(query)
+    }, 120)
+    return
+  }
+
   if (query.length < 3) {
     mapModal.suggestions = []
     return
@@ -1345,14 +1368,11 @@ async function ensureLeafletMap() {
   if (!leafletMap) {
     leafletMap = leafletLib.map(branchMapRef.value, {
       zoomControl: true,
-      attributionControl: true,
+      attributionControl: false,
       preferCanvas: true,
-    }).setView([DEFAULT_MAP_POINT.lat, DEFAULT_MAP_POINT.lon], 10)
+    }).setView([DEFAULT_MAP_POINT.lat, DEFAULT_MAP_POINT.lon], MOSCOW_MAP_ZOOM)
 
-    leafletLib.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
-    }).addTo(leafletMap)
+    createMapTileLayer(leafletLib).addTo(leafletMap)
 
     leafletMap.on('click', (event: { latlng: { lat: number; lng: number } }) => {
       void setMapPoint(event.latlng.lat, event.latlng.lng, true)
@@ -1427,6 +1447,17 @@ async function fetchAddressSuggestions(query: string, state: AddressFieldState) 
 }
 
 async function fetchGeoSuggestions(query: string) {
+  const coordinates = parseMapCoordinates(query)
+  if (coordinates) {
+    mapModal.searching = false
+    mapModal.suggestions = [{
+      display_name: `Координаты: ${formatMapCoordinates(coordinates.lat, coordinates.lon)}`,
+      lat: String(coordinates.lat),
+      lon: String(coordinates.lon),
+    }]
+    return
+  }
+
   try {
     mapModal.searching = true
     mapModal.suggestions = await searchOwnerGeo(query)
@@ -1434,6 +1465,19 @@ async function fetchGeoSuggestions(query: string) {
     mapModal.suggestions = []
   } finally {
     mapModal.searching = false
+  }
+}
+
+async function submitMapSearch() {
+  const query = mapModal.query.trim()
+  const coordinates = parseMapCoordinates(query)
+  if (coordinates) {
+    mapModal.suggestions = []
+    await setMapPoint(coordinates.lat, coordinates.lon, true)
+    return
+  }
+  if (mapModal.suggestions.length === 1) {
+    await selectMapSuggestion(mapModal.suggestions[0])
   }
 }
 
@@ -1504,9 +1548,20 @@ function closeMapModal() {
 
 async function selectMapSuggestion(item: GeoSuggestion) {
   mapModal.suggestions = []
+  const lat = Number(item.lat)
+  const lon = Number(item.lon)
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return
+
+  const isCoordinatePick = item.display_name.startsWith('Координаты:')
+  if (isCoordinatePick) {
+    setMapQuerySilently(formatMapCoordinates(lat, lon))
+    await setMapPoint(lat, lon, true)
+    return
+  }
+
   mapModal.selectedAddress = item.display_name
   setMapQuerySilently(item.display_name)
-  await setMapPoint(Number(item.lat), Number(item.lon), false)
+  await setMapPoint(lat, lon, false)
 }
 
 function applyMapSelection() {
@@ -1515,17 +1570,16 @@ function applyMapSelection() {
     branchModal.form.latitude = mapModal.selectedLat
     branchModal.form.longitude = mapModal.selectedLon
     if (mapModal.selectedAddress) branchModal.form.address = mapModal.selectedAddress
+    else branchModal.form.address = formatMapCoordinates(Number(mapModal.selectedLat), Number(mapModal.selectedLon))
     closeMapModal()
     return
   }
 
-  if (mapModal.selectedAddress) {
-    applyBookingAddressSelection({
-      display_name: mapModal.selectedAddress,
-      lat: mapModal.selectedLat,
-      lon: mapModal.selectedLon,
-    })
-  }
+  applyBookingAddressSelection({
+    display_name: mapModal.selectedAddress || formatMapCoordinates(Number(mapModal.selectedLat), Number(mapModal.selectedLon)),
+    lat: mapModal.selectedLat,
+    lon: mapModal.selectedLon,
+  })
   closeMapModal()
 }
 
@@ -2625,6 +2679,10 @@ onMounted(async () => {
   &__map-search {
     position: relative;
     z-index: 30;
+
+    &-form {
+      width: 100%;
+    }
   }
 
   &__map-suggestions {

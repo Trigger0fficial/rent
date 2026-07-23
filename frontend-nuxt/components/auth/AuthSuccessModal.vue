@@ -15,6 +15,7 @@
 
 <script setup lang="ts">
 const open = defineModel<boolean>({ default: false })
+const emit = defineEmits<{ close: [] }>()
 
 withDefaults(
   defineProps<{
@@ -29,6 +30,7 @@ withDefaults(
 
 function close() {
   open.value = false
+  emit('close')
 }
 </script>
 

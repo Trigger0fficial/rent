@@ -77,10 +77,12 @@
 
       <section class="agent-bookings__map-panel">
         <div class="agent-bookings__map-toolbar">
-          <UiInput
-            v-model="mapSearchQuery"
-            placeholder="Поиск по адресу на карте"
-          />
+          <form class="agent-bookings__map-search-form" @submit.prevent="submitMapSearch">
+            <UiInput
+              v-model="mapSearchQuery"
+              placeholder="Адрес или координаты: 55.751244, 37.618423"
+            />
+          </form>
           <div v-if="mapSuggestions.length" class="agent-bookings__map-suggestions">
             <button
               v-for="item in mapSuggestions"
@@ -92,6 +94,7 @@
             </button>
           </div>
           <p v-if="mapSearching" class="agent-bookings__search-state">Ищем адрес...</p>
+          <p v-else-if="mapSearchHint" class="agent-bookings__search-state">{{ mapSearchHint }}</p>
         </div>
 
         <div ref="mapRef" class="agent-bookings__map" />
@@ -111,6 +114,13 @@ import 'leaflet/dist/leaflet.css'
 
 import { getAgentBookingListings, searchAgentGeo } from '~/services/listingsService'
 import type { AgentBookingListing, GeoSuggestion } from '~/types/listings'
+import {
+  formatMapCoordinates,
+  createMapTileLayer,
+  MOSCOW_MAP_CENTER,
+  MOSCOW_MAP_ZOOM,
+  parseMapCoordinates,
+} from '~/utils/mapCoordinates'
 
 definePageMeta({
   layout: 'agent',
@@ -123,10 +133,7 @@ type PreparedListing = AgentBookingListing & {
   lonNum: number | null
 }
 
-const DEFAULT_MAP_POINT = {
-  lat: 55.751244,
-  lon: 37.618423,
-}
+const DEFAULT_MAP_POINT = MOSCOW_MAP_CENTER
 
 const { push: notify } = useNotifications()
 const loading = ref(true)
@@ -141,6 +148,7 @@ const mapSearchQuery = ref('')
 const mapSuggestions = ref<GeoSuggestion[]>([])
 const mapSearching = ref(false)
 const mapSearchSuppressed = ref(false)
+const mapSearchHint = ref('')
 
 const preparedListings = computed<PreparedListing[]>(() => (
   listings.value.map((item) => {
@@ -323,14 +331,11 @@ async function ensureMap() {
   if (!leafletMap) {
     leafletMap = leafletLib.map(mapRef.value, {
       zoomControl: true,
-      attributionControl: true,
+      attributionControl: false,
       preferCanvas: true,
-    }).setView([DEFAULT_MAP_POINT.lat, DEFAULT_MAP_POINT.lon], 10)
+    }).setView([DEFAULT_MAP_POINT.lat, DEFAULT_MAP_POINT.lon], MOSCOW_MAP_ZOOM)
 
-    leafletLib.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
-    }).addTo(leafletMap)
+    createMapTileLayer(leafletLib).addTo(leafletMap)
   }
 
   setTimeout(() => {
@@ -340,7 +345,7 @@ async function ensureMap() {
 
 function centerMapToListings() {
   if (!leafletMap || !listingsWithPoints.value.length) {
-    leafletMap?.setView([DEFAULT_MAP_POINT.lat, DEFAULT_MAP_POINT.lon], 10)
+    leafletMap?.setView([DEFAULT_MAP_POINT.lat, DEFAULT_MAP_POINT.lon], MOSCOW_MAP_ZOOM)
     return
   }
 
@@ -580,29 +585,55 @@ function focusListing(item: PreparedListing) {
   leafletMap?.flyTo([item.latNum, item.lonNum], 14, { duration: 0.35 })
 }
 
-async function selectMapSuggestion(item: GeoSuggestion) {
-  mapSuggestions.value = []
-  mapSearchSuppressed.value = true
-  mapSearchQuery.value = item.display_name
-  setTimeout(() => {
-    mapSearchSuppressed.value = false
-  }, 0)
-
-  const lat = Number(item.lat)
-  const lon = Number(item.lon)
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !leafletMap || !leafletLib) return
-
+function placeSearchMarker(lat: number, lon: number) {
+  if (!leafletMap || !leafletLib) return
   if (!searchMarker) {
     searchMarker = leafletLib.marker([lat, lon], { icon: createSearchIcon() }).addTo(leafletMap)
   } else {
     searchMarker.setLatLng([lat, lon])
   }
-  leafletMap.flyTo([lat, lon], 14, { duration: 0.4 })
+  leafletMap.flyTo([lat, lon], 15, { duration: 0.4 })
+}
+
+function applyCoordinatesSearch(lat: number, lon: number, label?: string) {
+  mapSuggestions.value = []
+  mapSearchHint.value = ''
+  mapSearchSuppressed.value = true
+  mapSearchQuery.value = label || formatMapCoordinates(lat, lon)
+  setTimeout(() => {
+    mapSearchSuppressed.value = false
+  }, 0)
+  placeSearchMarker(lat, lon)
+}
+
+async function selectMapSuggestion(item: GeoSuggestion) {
+  const lat = Number(item.lat)
+  const lon = Number(item.lon)
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return
+  applyCoordinatesSearch(lat, lon, item.display_name)
+}
+
+function buildCoordinateSuggestion(lat: number, lon: number): GeoSuggestion {
+  const formatted = formatMapCoordinates(lat, lon)
+  return {
+    lat: String(lat),
+    lon: String(lon),
+    display_name: `Координаты: ${formatted}`,
+  }
 }
 
 async function fetchMapSuggestions(query: string) {
+  const coordinates = parseMapCoordinates(query)
+  if (coordinates) {
+    mapSearching.value = false
+    mapSearchHint.value = 'Нажмите Enter или выберите подсказку, чтобы перейти к точке'
+    mapSuggestions.value = [buildCoordinateSuggestion(coordinates.lat, coordinates.lon)]
+    return
+  }
+
   try {
     mapSearching.value = true
+    mapSearchHint.value = ''
     mapSuggestions.value = await searchAgentGeo(query)
   } catch {
     mapSuggestions.value = []
@@ -611,12 +642,39 @@ async function fetchMapSuggestions(query: string) {
   }
 }
 
+function submitMapSearch() {
+  const query = mapSearchQuery.value.trim()
+  const coordinates = parseMapCoordinates(query)
+  if (coordinates) {
+    applyCoordinatesSearch(coordinates.lat, coordinates.lon)
+    return
+  }
+  if (mapSuggestions.value.length === 1) {
+    void selectMapSuggestion(mapSuggestions.value[0])
+  }
+}
+
 watch(mapSearchQuery, (value) => {
   if (mapSearchSuppressed.value) return
   if (mapSearchTimer) clearTimeout(mapSearchTimer)
   const query = value.trim()
+  if (!query) {
+    mapSuggestions.value = []
+    mapSearchHint.value = ''
+    return
+  }
+
+  const coordinates = parseMapCoordinates(query)
+  if (coordinates) {
+    mapSearchTimer = setTimeout(() => {
+      void fetchMapSuggestions(query)
+    }, 120)
+    return
+  }
+
   if (query.length < 3) {
     mapSuggestions.value = []
+    mapSearchHint.value = ''
     return
   }
   mapSearchTimer = setTimeout(() => {
@@ -956,6 +1014,10 @@ onBeforeUnmount(() => {
     right: 12px;
     z-index: 30;
     max-width: 520px;
+  }
+
+  &__map-search-form {
+    width: 100%;
   }
 
   &__map-suggestions {
